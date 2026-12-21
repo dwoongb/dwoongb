@@ -403,18 +403,21 @@ def sit_frame():
 
 
 def groom_frame(k):
-    """Licking a raised front paw; k toggles the paw for a licking motion."""
+    """Licking a raised front paw; k alternates paw-at-mouth (tongue out) and a lick stroke."""
     g = blank()
     _sitting_body(g)
     put(g, 15, 15, "b")
-    ell(g, 16.0, 10.8, 3.2, 4.0, "c")
-    ell(g, 17.0, 10.6, 2.4, 2.4, "c")
-    head(g, 17.0, 6.4, eyes_closed=True)
-    paw_y = 9.4 + 0.8 * k
-    line(g, [(16.8, 12.0), (19.4, paw_y)], 1.05, "c")
-    put(g, 20, int(paw_y), "b")
+    ell(g, 16.0, 11.0, 3.2, 3.8, "c")
+    head(g, 16.6, 6.6 + 0.4 * k, eyes_closed=True)
+    # the raised leg sits in front of the cream chest, so it needs its own dark edge to read
+    elbow, paw = (15.6, 13.0), (19.8, 9.6 + 1.0 * k)
+    line(g, [elbow, paw], 1.75, "o")
+    line(g, [elbow, paw], 0.9, "c")
+    ell(g, paw[0] + 0.3, paw[1], 1.5, 1.2, "o")
+    ell(g, paw[0] + 0.3, paw[1], 1.0, 0.7, "b")
+    put(g, int(paw[0] + 1.3), int(paw[1] + 0.6), "p")  # toe bean
     if k == 0:
-        put(g, 19, int(paw_y) - 1, "p")  # tongue
+        put(g, int(paw[0] - 1.2), int(paw[1] - 0.6), "p")  # tongue
     return outline(g)
 
 
