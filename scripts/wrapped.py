@@ -8,6 +8,7 @@ only when "Private contributions" is enabled on the profile.
 import json
 import math
 import os
+import random
 import sys
 import urllib.request
 from collections import Counter
@@ -378,6 +379,45 @@ def nap_frame():
     return outline(g)
 
 
+def _sitting_body(g):
+    line(g, [(8.6, 15.6), (4.6, 16.0), (2.6, 14.6), (3.2, 13.0)], 1.1, "b")
+    put(g, 5, 15, "B")
+    put(g, 3, 13, "B")
+    ell(g, 10.8, 12.6, 5.6, 4.3, "c")  # haunch
+    ell(g, 10.6, 9.6, 4.0, 1.3, "s", only={"c"})
+    for x in (8, 11):
+        put(g, x, 9, "b")
+    line(g, [(15.4, 11.6), (15.6, 16.4)], 1.05, "s")
+
+
+def sit_frame():
+    g = blank()
+    _sitting_body(g)
+    line(g, [(17.2, 11.6), (17.4, 16.4)], 1.05, "c")
+    put(g, 15, 15, "b")
+    put(g, 17, 15, "b")
+    ell(g, 16.0, 10.6, 3.2, 4.2, "c")  # chest
+    ell(g, 17.0, 10.2, 2.4, 2.6, "c")  # ruff
+    head(g, 18.0, 5.4)
+    return outline(g)
+
+
+def groom_frame(k):
+    """Licking a raised front paw; k toggles the paw for a licking motion."""
+    g = blank()
+    _sitting_body(g)
+    put(g, 15, 15, "b")
+    ell(g, 16.0, 10.8, 3.2, 4.0, "c")
+    ell(g, 17.0, 10.6, 2.4, 2.4, "c")
+    head(g, 17.0, 6.4, eyes_closed=True)
+    paw_y = 9.4 + 0.8 * k
+    line(g, [(16.8, 12.0), (19.4, paw_y)], 1.05, "c")
+    put(g, 20, int(paw_y), "b")
+    if k == 0:
+        put(g, 19, int(paw_y) - 1, "p")  # tongue
+    return outline(g)
+
+
 def to_svg_rects(g, px):
     out = []
     for y, row in enumerate(g):
@@ -403,6 +443,93 @@ def lerp_color(t: float) -> tuple[int, int, int]:
     return ACCENT[-1][1]
 
 
+def plan_patrol(weeks: list, rng: random.Random) -> dict:
+    """Random stroll that starts and ends on today's cell (so the loop is seamless),
+    drifting toward busy days and stopping by the busiest one for zoomies."""
+    days = {(i, d["weekday"]): d for i, w in enumerate(weeks) for d in w["contributionDays"]}
+    today = max(days, key=lambda k: days[k]["date"])
+    busiest = max(days, key=lambda k: days[k]["contributionCount"])
+    cand = list(days)
+    weight = [days[k]["contributionCount"] ** 0.5 + 0.3 for k in cand]
+
+    def pick(cur):
+        for _ in range(200):
+            k = rng.choices(cand, weight)[0]
+            if 6 <= abs(k[0] - cur[0]) <= 22:
+                return k
+        return k  # short calendars may have no cell in range
+
+    def route(a, b, n_before, n_after):
+        pts, cur = [a], a
+        for _ in range(n_before):
+            cur = pick(cur)
+            pts.append(cur)
+        pts.append(busiest)
+        cur = busiest
+        for _ in range(n_after):
+            cur = pick(cur)
+            pts.append(cur)
+        pts.append(b)
+        return pts
+
+    def length(pts):
+        return sum(abs(p[0] - q[0]) + abs(p[1] - q[1]) for p, q in zip(pts, pts[1:]))
+
+    tries = [route(today, today, rng.randint(1, 3), rng.randint(1, 3)) for _ in range(40)]
+    waypoints = min(tries, key=lambda pts: abs(length(pts) - 150))
+
+    t, cur, face = 0.0, today, 1
+    keys = [(0.0, cur)]
+    states, faces, visits = [], [(0.0, 1)], {}
+
+    def stay(state, dur):
+        nonlocal t
+        states.append((state, t, t + dur))
+        t += dur
+        keys.append((t, cur))
+
+    stay("sit", 1.0)  # waking up
+    final = len(waypoints) - 2
+    for n, target in enumerate(waypoints[1:]):
+        gait, dt = rng.choice([("walk", 0.15), ("run", 0.07), ("run", 0.07)])
+        start = t
+        while cur != target:
+            dx, dy = target[0] - cur[0], target[1] - cur[1]
+            horiz = dx and (not dy or rng.random() < abs(dx) / (abs(dx) + abs(dy) * 1.5))
+            for _ in range(rng.randint(1, 3)):
+                if horiz and cur[0] != target[0]:
+                    sx = 1 if target[0] > cur[0] else -1
+                    if sx != face:
+                        face = sx
+                        faces.append((t, face))
+                    cur = (cur[0] + sx, cur[1])
+                elif not horiz and cur[1] != target[1]:
+                    cur = (cur[0], cur[1] + (1 if target[1] > cur[1] else -1))
+                else:
+                    break
+                t += dt
+                keys.append((t, cur))
+                visits.setdefault(cur, t)
+        if t > start:
+            states.append((gait, start, t))
+        if n == final:
+            break
+        if target == busiest:
+            stay("zoom", 2.2)
+            continue
+        act = rng.choice(["none", "sit", "groom", "groom"]) if n else "none"
+        if act == "sit":
+            dur = rng.uniform(1.4, 2.0)
+            faces.append((t + dur * 0.35, -face))  # look around
+            faces.append((t + dur * 0.7, face))
+            stay("sit", dur)
+        elif act == "groom":
+            stay("groom", rng.uniform(1.8, 2.6))
+    nap_at = t
+    stay("nap", 4.5)
+    return {"keys": keys, "states": states, "faces": faces, "visits": visits, "days": days, "T": t, "nap_at": nap_at}
+
+
 def render_grass(login: str, s: dict) -> str:
     weeks = s["weeks"]
     cell, step, px = 11, 14, 2
@@ -420,60 +547,53 @@ def render_grass(login: str, s: dict) -> str:
             return 0
         return 1 + sum(c > t for t in q)
 
-    # Zigzag through the weeks so the walk ends on today's cell.
     last = len(weeks) - 1
-    path = []
-    for i, w in enumerate(weeks):
-        days = sorted(w["contributionDays"], key=lambda d: d["weekday"])
-        path += [(i, d) for d in (days if (last - i) % 2 == 0 else reversed(days))]
-
-    busiest = max(path, key=lambda p: p[1]["contributionCount"])[1]["date"]
-    dt, zoom_s, nap_s, start_s = 0.06, 2.2, 4.5, 0.4
-    times, t = [], start_s
-    for _, d in path:
-        times.append(t)
-        t += dt
-        if d["date"] == busiest:
-            zoom_at = times[-1]
-            t += zoom_s
-    nap_at = times[-1]
-    T = nap_at + nap_s
+    # A new stroll every day: the card is re-rendered daily, seeded by today's date.
+    plan = plan_patrol(weeks, random.Random(max(d["date"] for w in weeks for d in w["contributionDays"])))
+    T, nap_at, visits = plan["T"], plan["nap_at"], plan["visits"]
 
     def pct(x: float) -> str:
         return f"{x / T * 100:.3f}%"
 
-    def pos(i: int, d: dict) -> tuple[float, float]:
-        cx = x0 + i * step + cell / 2
-        cy = y0 + d["weekday"] * step + cell
+    def pos(c: tuple[int, int]) -> tuple[float, float]:
+        cx = x0 + c[0] * step + cell / 2
+        cy = y0 + c[1] * step + cell
         return cx - sprite_w / 2, cy - sprite_h
 
     cells = []
-    for (i, d), ti in zip(path, times):
-        x, y = x0 + i * step, y0 + d["weekday"] * step
+    for (i, wd), d in sorted(plan["days"].items()):
+        x, y = x0 + i * step, y0 + wd * step
         lv = level(d["contributionCount"])
         if lv == 0:
             cells.append(f'<rect x="{x:.1f}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="#161b22"/>')
             continue
         r, g, b = lerp_color(i / max(last, 1))
+        anim = f' class="cell" style="animation-delay:{visits[(i, wd)] - T:.2f}s"' if (i, wd) in visits else ""
         cells.append(
             f'<rect x="{x:.1f}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="rgb({r},{g},{b})" '
-            f'fill-opacity="{LEVEL_ALPHA[lv]}" class="cell" style="animation-delay:{ti - T:.2f}s"/>'
+            f'fill-opacity="{LEVEL_ALPHA[lv]}"{anim}/>'
         )
 
     walk = []
-    for (i, d), ti in zip(path, times):
-        x, y = pos(i, d)
-        walk.append(f"{pct(ti)} {{ transform: translate({x:.1f}px, {y:.1f}px); }}")
-        if d["date"] == busiest:
-            walk.append(f"{pct(ti + zoom_s)} {{ transform: translate({x:.1f}px, {y:.1f}px); }}")
-    fx, fy = pos(*path[0])
-    lx, ly = pos(*path[-1])
-    walk.insert(0, f"0% {{ transform: translate({fx:.1f}px, {fy:.1f}px); }}")
-    walk.append(f"100% {{ transform: translate({lx:.1f}px, {ly:.1f}px); }}")
+    for t, c in plan["keys"]:
+        x, y = pos(c)
+        walk.append(f"{pct(t)} {{ transform: translate({x:.1f}px, {y:.1f}px); }}")
+    walk.append(walk[-1].replace(pct(plan["keys"][-1][0]), "100%", 1))
 
+    flip = f"translate({sprite_w}px, 0) scale(-1, 1)"
+    face = [f"{pct(t)} {{ transform: {'translate(0px, 0) scale(1, 1)' if f > 0 else flip}; }}" for t, f in plan["faces"]]
+
+    def toggle(names: set) -> str:
+        spans = sorted((a, b) for st, a, b in plan["states"] if st in names)
+        frames = ["0% { opacity: 0; }"]
+        for a, b in spans:
+            frames.append(f"{pct(a)} {{ opacity: 1; }} {pct(b)} {{ opacity: 0; }}")
+        return " ".join(frames)
+
+    zoom_at = next(a for st, a, b in plan["states"] if st == "zoom")
+    zoom_s = 2.2
     hop = [f"0%, {pct(zoom_at)} {{ transform: translateY(0); }}"]
-    n_hops = int(zoom_s / 0.2)
-    for k in range(n_hops):
+    for k in range(int(zoom_s / 0.2)):
         a = zoom_at + k * 0.2
         hop.append(f"{pct(a + 0.1)} {{ transform: translateY(-9px); }} {pct(a + 0.2)} {{ transform: translateY(0); }}")
     hop.append("100% { transform: translateY(0); }")
@@ -497,8 +617,11 @@ def render_grass(login: str, s: dict) -> str:
     legend.append(f'<text x="{legend_x + 5 * step + 2}" y="{H - 22}" class="axis">More</text>')
 
     zoom_end, nap_start = pct(zoom_at + zoom_s), pct(nap_at)
-    run_frames = "".join(
-        f'<g class="fr" style="animation-delay:{k * 0.09 - 0.36:.2f}s">{to_svg_rects(run_frame(k), px)}</g>' for k in range(4)
+    run_rects = [to_svg_rects(run_frame(k), px) for k in range(4)]
+    run_frames = "".join(f'<g class="fr" style="animation-delay:{k * 0.09 - 0.36:.2f}s">{r}</g>' for k, r in enumerate(run_rects))
+    walk_frames = "".join(f'<g class="fw" style="animation-delay:{k * 0.16 - 0.64:.2f}s">{r}</g>' for k, r in enumerate(run_rects))
+    groom_frames = "".join(
+        f'<g class="fg" style="animation-delay:{k * 0.35 - 0.7:.2f}s">{to_svg_rects(groom_frame(k), px)}</g>' for k in range(2)
     )
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="A pixel cat patrolling {s['total']:,} contributions">
   <style>
@@ -508,20 +631,26 @@ def render_grass(login: str, s: dict) -> str:
     .cell {{ transform-box: fill-box; transform-origin: center; animation: knock {T:.2f}s linear infinite; }}
     .walk {{ animation: walk {T:.2f}s linear infinite; }}
     .hop {{ animation: hop {T:.2f}s linear infinite; }}
-    .runner {{ animation: runner {T:.2f}s steps(1) infinite; }}
-    .zoomer {{ opacity: 0; animation: zoomer {T:.2f}s steps(1) infinite; }}
-    .asleep {{ opacity: 0; animation: asleep {T:.2f}s steps(1) infinite; }}
+    .face {{ animation: face {T:.2f}s steps(1) infinite; }}
+    .st {{ opacity: 0; animation-duration: {T:.2f}s; animation-timing-function: steps(1); animation-iteration-count: infinite; }}
     .fr {{ opacity: 0; animation: fr .36s steps(1) infinite; }}
+    .fw {{ opacity: 0; animation: fr .64s steps(1) infinite; }}
+    .fg {{ opacity: 0; animation: fg .7s steps(1) infinite; }}
     .bang {{ opacity: 0; fill: #feca57; font-size: 18px; font-weight: 800; animation: bang {T:.2f}s steps(1) infinite; }}
     .z {{ opacity: 0; fill: #8b949e; font-size: 12px; font-weight: 700; animation: z {T:.2f}s linear infinite; }}
     @keyframes knock {{ 0% {{ opacity: 1; transform: none; }} 1.2% {{ opacity: 0; transform: translateY(10px) rotate(40deg); }}
       12% {{ opacity: 0; transform: scale(0); }} 16%, 100% {{ opacity: 1; transform: scale(1); }} }}
     @keyframes walk {{ {" ".join(walk)} }}
     @keyframes hop {{ {" ".join(hop)} }}
-    @keyframes runner {{ 0% {{ opacity: 1; }} {pct(zoom_at)} {{ opacity: 0; }} {zoom_end} {{ opacity: 1; }} {nap_start} {{ opacity: 0; }} }}
-    @keyframes zoomer {{ 0% {{ opacity: 0; }} {pct(zoom_at)} {{ opacity: 1; }} {zoom_end} {{ opacity: 0; }} }}
-    @keyframes asleep {{ 0% {{ opacity: 0; }} {nap_start} {{ opacity: 1; }} }}
+    @keyframes face {{ {" ".join(face)} }}
+    @keyframes s-run {{ {toggle({"run"})} }}
+    @keyframes s-walk {{ {toggle({"walk"})} }}
+    @keyframes s-sit {{ {toggle({"sit"})} }}
+    @keyframes s-groom {{ {toggle({"groom"})} }}
+    @keyframes s-zoom {{ {toggle({"zoom"})} }}
+    @keyframes s-nap {{ {toggle({"nap"})} }}
     @keyframes fr {{ 0% {{ opacity: 1; }} 25% {{ opacity: 0; }} }}
+    @keyframes fg {{ 0% {{ opacity: 1; }} 50% {{ opacity: 0; }} }}
     @keyframes bang {{ 0% {{ opacity: 0; }} {pct(zoom_at)} {{ opacity: 1; }} {zoom_end} {{ opacity: 0; }} }}
     @keyframes z {{ 0%, {nap_start} {{ opacity: 0; transform: translate(0, 0); }}
       {pct(nap_at + 0.5)} {{ opacity: 1; }} 100% {{ opacity: 0; transform: translate(10px, -14px); }} }}
@@ -542,10 +671,15 @@ def render_grass(login: str, s: dict) -> str:
   {"".join(legend)}
   <g class="walk" shape-rendering="crispEdges">
     <g class="hop">
-      <text x="{sprite_w - 10}" y="2" class="bang">!</text>
-      <g class="runner">{run_frames}</g>
-      <g class="zoomer">{to_svg_rects(zoom_frame(), px)}</g>
-      <g class="asleep">{to_svg_rects(nap_frame(), px)}</g>
+      <text x="{sprite_w / 2 - 2}" y="2" class="bang">!</text>
+      <g class="face">
+        <g class="st" style="animation-name:s-run">{run_frames}</g>
+        <g class="st" style="animation-name:s-walk">{walk_frames}</g>
+        <g class="st" style="animation-name:s-sit">{to_svg_rects(sit_frame(), px)}</g>
+        <g class="st" style="animation-name:s-groom">{groom_frames}</g>
+        <g class="st" style="animation-name:s-zoom">{to_svg_rects(zoom_frame(), px)}</g>
+        <g class="st" style="animation-name:s-nap">{to_svg_rects(nap_frame(), px)}</g>
+      </g>
       <text x="{sprite_w - 6}" y="16" class="z">z</text>
       <text x="{sprite_w}" y="8" class="z" style="animation-delay:.6s">z</text>
     </g>
