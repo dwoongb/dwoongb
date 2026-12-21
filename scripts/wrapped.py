@@ -53,6 +53,14 @@ def summarize(cc: dict) -> dict:
         run = run + 1 if c > 0 else 0
         longest = max(longest, run)
 
+    # Today isn't over yet, so a zero today doesn't break the streak.
+    trailing = counts[:-1] if counts and counts[-1] == 0 else counts
+    current = 0
+    for c in reversed(trailing):
+        if c == 0:
+            break
+        current += 1
+
     by_weekday = Counter()
     for d in days:
         by_weekday[d["weekday"]] += d["contributionCount"]
@@ -64,6 +72,7 @@ def summarize(cc: dict) -> dict:
         "active": sum(1 for c in counts if c > 0),
         "days": len(days),
         "longest": longest,
+        "current": current,
         "busiest_date": date.fromisoformat(busiest["date"]),
         "busiest_count": busiest["contributionCount"],
         "fav_weekday": WEEKDAYS[by_weekday.most_common(1)[0][0]],
@@ -79,11 +88,21 @@ def quips(s: dict) -> list[list[str]]:
         out.append([f"{s['private_pct']:.1f}% of it lives in private repos.", "The good stuff is under NDA 🤫"])
     elif s["private_pct"] >= 50:
         out.append([f"{s['private_pct']:.0f}% of it lives in private repos.", "Busy behind closed doors 🤫"])
-    if s["total"] and s["weekend"] / s["total"] >= 0.1:
+    if s["current"] >= 7 and s["current"] == s["longest"]:
+        out.append(["Currently on my longest streak ever.", "Send coffee ☕"])
+    elif s["total"] and s["weekend"] / s["total"] >= 0.1:
         out.append([f"Weekends? {s['weekend']:,} contributions", "say otherwise."])
     else:
         out.append(["Weekends are sacred. Mostly."])
     return out
+
+
+def streak_tile(s: dict) -> tuple[str, str]:
+    if s["current"] and s["current"] == s["longest"]:
+        return f"{s['current']}", "days and counting 🔥"
+    if s["current"]:
+        return f"{s['current']}", f"day streak · best {s['longest']}"
+    return f"{s['longest']}", "day longest streak"
 
 
 def esc(text: str) -> str:
@@ -95,7 +114,7 @@ def render(login: str, s: dict) -> str:
     busiest = s["busiest_date"].strftime("%b %-d")
     tiles = [
         (f"{s['active']}", f"of {s['days']} days coded"),
-        (f"{s['longest']}", "day longest streak"),
+        streak_tile(s),
         (f"{s['busiest_count']}", f"on {busiest}. Don't ask."),
         (s["fav_weekday"][:3], "busiest weekday"),
     ]
