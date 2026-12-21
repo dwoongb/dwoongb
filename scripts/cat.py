@@ -71,7 +71,7 @@ svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" width="8
   <rect x="1" y="1" width="798" height="298" rx="19" fill="none" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
 
   <ellipse cx="170" cy="170" rx="150" ry="120" fill="url(#halo)" class="halo"/>
-  <image href="data:image/png;base64,{img}" x="26" y="6" width="288" height="288" class="cat"/>
+  <image href="data:image/png;base64,{img}" x="34" y="16" width="272" height="272" class="cat"/>
   <!-- terminal -->
   <rect x="350" y="36" width="414" height="228" rx="12" fill="#161b22" stroke="#30363d"/>
   <circle cx="372" cy="58" r="5.5" fill="#ff5f56"/>

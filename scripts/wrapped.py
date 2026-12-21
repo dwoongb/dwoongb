@@ -6,6 +6,7 @@ only when "Private contributions" is enabled on the profile.
 """
 
 import json
+import math
 import os
 import sys
 import urllib.request
@@ -209,33 +210,189 @@ ACCENT = [(0.0, (0xFF, 0x6B, 0x6B)), (0.5, (0xFE, 0xCA, 0x57)), (1.0, (0x48, 0xD
 LEVEL_ALPHA = [0, 0.4, 0.6, 0.8, 1]
 
 # 16x11 pixel sprites. g=fur, d=stripe, w=paw/muzzle, e=eye, p=nose
-RUN_BODY = [
-    "...........g...g",
-    "...........gg.gg",
-    "...........ggggg",
-    "...........gegeg",
-    "g..........ggpgg",
-    "g....ggdggdgwwg.",
-    ".g..gggggggggg..",
-    "..gggdggdggggg..",
-    "....gggggggggg..",
-]
-RUN_LEGS_A = ["....g.g....g.g..", "....w.w....w.w.."]
-RUN_LEGS_B = [".....g.g..g.g...", ".....w.w..w.w..."]
-SLEEP = [
-    "................",
-    "................",
-    "................",
-    "................",
-    "................",
-    "..........g..g..",
-    "..........gggg..",
-    "...gggggggdgdg..",
-    "..ggdggdggggpgg.",
-    ".gggggggggggggg.",
-    ".ddddddddddddd..",
-]
-PIXEL_FILL = {"g": "#9aa0a6", "d": "#6e7681", "w": "#d0d7de", "e": "#48dbfb", "p": "#f4a6b7"}
+# --- pixel cat sprites (Neva Masquerade, side view facing right) ---
+
+SPRITE_W, SPRITE_H = 26, 20
+OY = 2  # top margin so the ears fit
+SPRITE_PAL = {
+    "o": "#2a2230",  # outline
+    "c": "#f6eee3",  # cream
+    "s": "#dccbb7",  # cream shade
+    "M": "#b49d8b",  # mask
+    "b": "#8a7263",  # point brown
+    "B": "#4d3d35",  # dark brown
+    "p": "#eba7a2",  # pink
+    "e": "#5aa9ff",  # eye
+    "w": "#ffffff",
+}
+
+
+def blank():
+    return [["."] * SPRITE_W for _ in range(SPRITE_H)]
+
+
+def inside_ell(x, y, cx, cy, rx, ry):
+    return ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1
+
+
+def seg_dist(px, py, ax, ay, bx, by):
+    vx, vy = bx - ax, by - ay
+    t = max(0, min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy or 1)))
+    return math.hypot(px - (ax + t * vx), py - (ay + t * vy))
+
+
+def fill(g, test, ch, only=None):
+    for y in range(SPRITE_H):
+        for x in range(SPRITE_W):
+            if test(x, y - OY) and (only is None or g[y][x] in only):
+                g[y][x] = ch
+
+
+def ell(g, cx, cy, rx, ry, ch, only=None):
+    fill(g, lambda x, y: inside_ell(x, y, cx, cy, rx, ry), ch, only)
+
+
+def line(g, pts, r, ch, only=None):
+    def test(x, y):
+        px, py = x + 0.5, y + 0.5
+        return any(seg_dist(px, py, *a, *b) <= r for a, b in zip(pts, pts[1:]))
+
+    fill(g, test, ch, only)
+
+
+def tri(g, a, b, c, ch):
+    def s(p, q, r):
+        return (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1])
+
+    def test(x, y):
+        p = (x + 0.5, y + 0.5)
+        d = (s(p, a, b), s(p, b, c), s(p, c, a))
+        return not (min(d) < 0 < max(d))
+
+    fill(g, test, ch)
+
+
+def put(g, x, y, ch):
+    y += OY
+    if 0 <= x < SPRITE_W and 0 <= y < SPRITE_H:
+        g[y][x] = ch
+
+
+def outline(g):
+    out = [row[:] for row in g]
+    for y in range(SPRITE_H):
+        for x in range(SPRITE_W):
+            if g[y][x] != ".":
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < SPRITE_W and 0 <= ny < SPRITE_H and g[ny][nx] not in ".o":
+                    out[y][x] = "o"
+                    break
+    return out
+
+
+def head(g, cx, cy, ears_up=True, eyes_closed=False):
+    ear_h = 0 if ears_up else 1.2
+    tri(g, (cx - 3.4, cy - 1.4), (cx - 2.6, cy - 6.4 + ear_h), (cx + 0.0, cy - 2.6), "b")
+    tri(g, (cx + 0.6, cy - 2.7), (cx + 3.0, cy - 6.6 + ear_h), (cx + 3.8, cy - 1.2), "b")
+    tri(g, (cx - 2.8, cy - 2.2), (cx - 2.5, cy - 5.0 + ear_h), (cx - 0.9, cy - 2.8), "p")
+    tri(g, (cx + 1.3, cy - 2.8), (cx + 2.8, cy - 5.2 + ear_h), (cx + 3.1, cy - 2.0), "p")
+    ell(g, cx, cy, 4.3, 3.7, "c")
+    ell(g, cx + 1.4, cy + 1.6, 2.6, 1.6, "c")  # muzzle
+    # colorpoint mask around the eyes and nose bridge
+    ell(g, cx + 0.3, cy + 0.1, 3.4, 1.7, "M", only={"c"})
+    ell(g, cx + 1.9, cy + 1.2, 1.2, 1.4, "M", only={"c"})
+    put(g, int(cx - 0.5), int(cy - 2.6), "b")
+    put(g, int(cx + 0.5), int(cy - 2.8), "b")
+    put(g, int(cx + 1.5), int(cy - 2.6), "b")
+    # side view: only the near eye, small, with a dark pupil toward the front
+    ex, ey = int(cx + 1.2), int(cy - 0.3)
+    if eyes_closed:
+        put(g, ex, ey + 1, "B")
+        put(g, ex + 1, ey + 1, "B")
+    else:
+        put(g, ex, ey, "e")
+        put(g, ex + 1, ey, "B")
+    put(g, int(cx + 3.5), int(cy + 1.1), "p")  # nose
+    put(g, int(cx + 2.6), int(cy + 2.4), "B")  # mouth
+
+
+def run_frame(k):
+    """k in 0..3: stretch, pass, gather, pass."""
+    g = blank()
+    bob = [0, -0.5, 0.4, -0.5][k]
+    tail_tip = [(1.2, 2.2), (2.0, 1.4), (2.6, 2.6), (1.6, 1.6)][k]
+    line(g, [(6.0, 9.0 + bob), (3.2, 6.6), tail_tip], 1.15, "b")
+    # rings on the tail
+    for t in (0.35, 0.7):
+        x = 6.0 + (tail_tip[0] - 6.0) * t
+        y = 9.0 + bob + (tail_tip[1] - 9.0 - bob) * t
+        put(g, int(x), int(y), "B")
+
+    fronts = [[(23.0, 15.6), (21.2, 16.2)], [(19.6, 16.4), (17.8, 16.0)], [(16.6, 16.0), (18.2, 16.4)], [(18.0, 16.0), (19.8, 16.4)]][k]
+    backs = [[(3.2, 15.4), (4.8, 16.2)], [(9.0, 16.4), (7.4, 16.0)], [(11.6, 16.0), (10.0, 16.4)], [(7.6, 16.0), (9.2, 16.4)]][k]
+    for i, f in enumerate(fronts):
+        line(g, [(18.4, 11.0 + bob), f], 1.05, "s" if i else "c")
+    for i, b in enumerate(backs):
+        line(g, [(8.2, 11.0 + bob), b], 1.15, "s" if i else "c")
+    for f in fronts + backs:
+        put(g, int(f[0]), int(f[1]) - 0, "b")  # darker paw tips
+
+    ell(g, 13.0, 10.0 + bob, 7.2, 3.4, "c")
+    ell(g, 13.0, 8.4 + bob, 6.2, 1.3, "s", only={"c"})  # back shading
+    for x in (10, 13, 16):
+        put(g, x, int(7.4 + bob), "b")  # faint lynx stripes on the back
+    ell(g, 18.6, 9.8 + bob, 2.8, 2.9, "c")  # chest ruff
+    head(g, 20.4, 6.4 + bob)
+    return outline(g)
+
+
+def zoom_frame():
+    """Zoomies: puffed tail straight up, legs splayed."""
+    g = blank()
+    line(g, [(6.2, 9.0), (4.6, 4.5), (4.4, 1.2)], 1.8, "b")
+    put(g, 4, 3, "B")
+    put(g, 5, 6, "B")
+    for a, b in [((18.4, 11.0), (23.4, 14.6)), ((18.0, 11.0), (21.0, 16.2)), ((8.2, 11.0), (2.8, 14.4)), ((8.6, 11.0), (6.0, 16.2))]:
+        line(g, [a, b], 1.05, "c")
+        put(g, int(b[0]), int(b[1]), "b")
+    ell(g, 13.0, 9.6, 7.2, 3.6, "c")
+    ell(g, 13.0, 7.9, 6.0, 1.3, "s", only={"c"})
+    ell(g, 18.6, 9.6, 2.8, 2.9, "c")
+    head(g, 20.4, 6.2)
+    return outline(g)
+
+
+def nap_frame():
+    """Curled loaf with the tail wrapped around the front."""
+    g = blank()
+    ell(g, 12.0, 13.0, 8.6, 3.8, "c")
+    ell(g, 12.0, 11.2, 7.4, 1.6, "s", only={"c"})
+    for x in (8, 11, 14):
+        put(g, x, 10, "b")
+    line(g, [(3.6, 14.6), (9.0, 16.4), (16.0, 16.4), (19.4, 15.4)], 1.15, "b")
+    put(g, 9, 16, "B")
+    put(g, 14, 16, "B")
+    head(g, 18.8, 11.6, ears_up=False, eyes_closed=True)
+    return outline(g)
+
+
+def to_svg_rects(g, px):
+    out = []
+    for y, row in enumerate(g):
+        x = 0
+        while x < SPRITE_W:
+            ch = row[x]
+            if ch == ".":
+                x += 1
+                continue
+            run = 1
+            while x + run < SPRITE_W and row[x + run] == ch:
+                run += 1
+            out.append(f'<rect x="{x * px}" y="{y * px}" width="{run * px}" height="{px}" fill="{SPRITE_PAL[ch]}"/>')
+            x += run
+    return "".join(out)
 
 
 def lerp_color(t: float) -> tuple[int, int, int]:
@@ -246,21 +403,10 @@ def lerp_color(t: float) -> tuple[int, int, int]:
     return ACCENT[-1][1]
 
 
-def sprite(rows: list[str], px: int, y_offset: int = 0) -> str:
-    out = []
-    for y, row in enumerate(rows):
-        for x, ch in enumerate(row):
-            if ch in PIXEL_FILL:
-                out.append(
-                    f'<rect x="{x * px}" y="{(y + y_offset) * px}" width="{px}" height="{px}" fill="{PIXEL_FILL[ch]}"/>'
-                )
-    return "".join(out)
-
-
 def render_grass(login: str, s: dict) -> str:
     weeks = s["weeks"]
-    cell, step, px = 11, 14, 3
-    sprite_w, sprite_h = 16 * px, 11 * px
+    cell, step, px = 11, 14, 2
+    sprite_w, sprite_h = SPRITE_W * px, SPRITE_H * px
     grid_w = len(weeks) * step - (step - cell)
     W = max(800, grid_w + 60)
     x0, y0 = (W - grid_w) / 2, 84
@@ -351,6 +497,9 @@ def render_grass(login: str, s: dict) -> str:
     legend.append(f'<text x="{legend_x + 5 * step + 2}" y="{H - 22}" class="axis">More</text>')
 
     zoom_end, nap_start = pct(zoom_at + zoom_s), pct(nap_at)
+    run_frames = "".join(
+        f'<g class="fr" style="animation-delay:{k * 0.09 - 0.36:.2f}s">{to_svg_rects(run_frame(k), px)}</g>' for k in range(4)
+    )
     return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="A pixel cat patrolling {s['total']:,} contributions">
   <style>
     text {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
@@ -359,19 +508,20 @@ def render_grass(login: str, s: dict) -> str:
     .cell {{ transform-box: fill-box; transform-origin: center; animation: knock {T:.2f}s linear infinite; }}
     .walk {{ animation: walk {T:.2f}s linear infinite; }}
     .hop {{ animation: hop {T:.2f}s linear infinite; }}
-    .awake {{ animation: awake {T:.2f}s steps(1) infinite; }}
+    .runner {{ animation: runner {T:.2f}s steps(1) infinite; }}
+    .zoomer {{ opacity: 0; animation: zoomer {T:.2f}s steps(1) infinite; }}
     .asleep {{ opacity: 0; animation: asleep {T:.2f}s steps(1) infinite; }}
-    .legs-a {{ animation: legs .24s steps(1) infinite; }}
-    .legs-b {{ animation: legs .24s steps(1) infinite; animation-delay: -.12s; }}
+    .fr {{ opacity: 0; animation: fr .36s steps(1) infinite; }}
     .bang {{ opacity: 0; fill: #feca57; font-size: 18px; font-weight: 800; animation: bang {T:.2f}s steps(1) infinite; }}
     .z {{ opacity: 0; fill: #8b949e; font-size: 12px; font-weight: 700; animation: z {T:.2f}s linear infinite; }}
     @keyframes knock {{ 0% {{ opacity: 1; transform: none; }} 1.2% {{ opacity: 0; transform: translateY(10px) rotate(40deg); }}
       12% {{ opacity: 0; transform: scale(0); }} 16%, 100% {{ opacity: 1; transform: scale(1); }} }}
     @keyframes walk {{ {" ".join(walk)} }}
     @keyframes hop {{ {" ".join(hop)} }}
-    @keyframes awake {{ 0% {{ opacity: 1; }} {nap_start} {{ opacity: 0; }} }}
+    @keyframes runner {{ 0% {{ opacity: 1; }} {pct(zoom_at)} {{ opacity: 0; }} {zoom_end} {{ opacity: 1; }} {nap_start} {{ opacity: 0; }} }}
+    @keyframes zoomer {{ 0% {{ opacity: 0; }} {pct(zoom_at)} {{ opacity: 1; }} {zoom_end} {{ opacity: 0; }} }}
     @keyframes asleep {{ 0% {{ opacity: 0; }} {nap_start} {{ opacity: 1; }} }}
-    @keyframes legs {{ 0% {{ opacity: 1; }} 50% {{ opacity: 0; }} }}
+    @keyframes fr {{ 0% {{ opacity: 1; }} 25% {{ opacity: 0; }} }}
     @keyframes bang {{ 0% {{ opacity: 0; }} {pct(zoom_at)} {{ opacity: 1; }} {zoom_end} {{ opacity: 0; }} }}
     @keyframes z {{ 0%, {nap_start} {{ opacity: 0; transform: translate(0, 0); }}
       {pct(nap_at + 0.5)} {{ opacity: 1; }} 100% {{ opacity: 0; transform: translate(10px, -14px); }} }}
@@ -392,15 +542,12 @@ def render_grass(login: str, s: dict) -> str:
   {"".join(legend)}
   <g class="walk" shape-rendering="crispEdges">
     <g class="hop">
-      <text x="{sprite_w - 4}" y="-4" class="bang">!</text>
-      <g class="awake">
-        {sprite(RUN_BODY, px)}
-        <g class="legs-a">{sprite(RUN_LEGS_A, px, 9)}</g>
-        <g class="legs-b">{sprite(RUN_LEGS_B, px, 9)}</g>
-      </g>
-      <g class="asleep">{sprite(SLEEP, px)}</g>
-      <text x="{sprite_w - 6}" y="6" class="z">z</text>
-      <text x="{sprite_w + 2}" y="-2" class="z" style="animation-delay:.6s">z</text>
+      <text x="{sprite_w - 10}" y="2" class="bang">!</text>
+      <g class="runner">{run_frames}</g>
+      <g class="zoomer">{to_svg_rects(zoom_frame(), px)}</g>
+      <g class="asleep">{to_svg_rects(nap_frame(), px)}</g>
+      <text x="{sprite_w - 6}" y="16" class="z">z</text>
+      <text x="{sprite_w}" y="8" class="z" style="animation-delay:.6s">z</text>
     </g>
   </g>
 </svg>
