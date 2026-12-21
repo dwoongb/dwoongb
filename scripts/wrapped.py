@@ -85,15 +85,15 @@ def quips(s: dict) -> list[list[str]]:
     """Each quip is a list of lines, wrapped to fit the left column."""
     out = []
     if s["private_pct"] >= 90:
-        out.append([f"{s['private_pct']:.1f}% of it lives in private repos.", "The good stuff is under NDA 🤫"])
+        out.append([f"{s['private_pct']:.1f}% of it lives in private repos.", "Cats don't share. 🐾"])
     elif s["private_pct"] >= 50:
-        out.append([f"{s['private_pct']:.0f}% of it lives in private repos.", "Busy behind closed doors 🤫"])
+        out.append([f"{s['private_pct']:.0f}% of it lives in private repos.", "Cats don't share. 🐾"])
     if s["current"] >= 7 and s["current"] == s["longest"]:
-        out.append(["Currently on my longest streak ever.", "Send coffee ☕"])
+        out.append(["Currently on my longest streak ever.", "Send treats 🐟"])
     elif s["total"] and s["weekend"] / s["total"] >= 0.1:
-        out.append([f"Weekends? {s['weekend']:,} contributions", "say otherwise."])
+        out.append([f"Weekends? {s['weekend']:,} contributions.", "Cats don't know what day it is."])
     else:
-        out.append(["Weekends are sacred. Mostly."])
+        out.append(["Weekends are for naps. Mostly."])
     return out
 
 
@@ -115,7 +115,7 @@ def render(login: str, s: dict) -> str:
     tiles = [
         (f"{s['active']}", f"of {s['days']} days coded"),
         streak_tile(s),
-        (f"{s['busiest_count']}", f"on {busiest}. Don't ask."),
+        (f"{s['busiest_count']}", f"on {busiest}. Zoomies."),
         (s["fav_weekday"][:3], "busiest weekday"),
     ]
 
