@@ -10,9 +10,14 @@
 
 ---
 
-### ⏱️ This week I spent my time on
+### 📈 Shipping daily, mostly behind closed doors
 
-<!--START_SECTION:waka-->
-<!--END_SECTION:waka-->
+<p align="center">
+  <img src="assets/wrapped.svg" width="100%" alt="Contributions over the last 365 days" />
+</p>
+
+<p align="center">
+  <img src="https://streak-stats.demolab.com?user=dwoongb&theme=dark&hide_border=true&background=0D1117" alt="GitHub streak" />
+</p>
 
 <img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&height=120&section=footer" width="100%" />
