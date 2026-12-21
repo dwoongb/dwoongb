@@ -11,5 +11,9 @@
 </p>
 
 <p align="center">
+  <img src="assets/grass.svg" width="100%" alt="A pixel cat patrolling the contribution graph" />
+</p>
+
+<p align="center">
   <img src="https://skillicons.dev/icons?i=ts,react,nextjs,supabase,postgres,tailwind,vercel" />
 </p>
