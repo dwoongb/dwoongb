@@ -15,5 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=ts,react,nextjs,supabase,postgres,tailwind,vercel" />
+  <img src="https://skillicons.dev/icons?i=ts,react,nextjs,supabase,postgres,tailwind,vitest" alt="TypeScript, React, Next.js, Supabase, PostgreSQL, Tailwind CSS, Vitest" />
+  <br />
+  <sub>web · mobile apps (React Native) · AI agents</sub>
 </p>
