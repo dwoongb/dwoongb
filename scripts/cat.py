@@ -71,14 +71,9 @@ svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{
       <stop offset="0%" stop-color="#48dbfb" stop-opacity=".22"/>
       <stop offset="100%" stop-color="#48dbfb" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ff6b6b"/>
-      <stop offset="50%" stop-color="#feca57"/>
-      <stop offset="100%" stop-color="#48dbfb"/>
-    </linearGradient>
   </defs>
   <rect width="{W}" height="{H}" rx="20" fill="#0d1117"/>
-  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="#30363d" stroke-width="2"/>
 
   <ellipse cx="{IMG_X + IMG_W / 2}" cy="{IMG_Y + IMG_H / 2}" rx="{IMG_W / 2}" ry="{IMG_H / 2}" fill="url(#halo)" class="halo"/>
   <image href="data:image/png;base64,{img}" x="{IMG_X}" y="{IMG_Y}" width="{IMG_W}" height="{IMG_H}" class="cat"/>

@@ -150,7 +150,7 @@ def render(login: str, s: dict) -> str:
             f'class="bar" style="animation-delay:{0.6 + i * 0.015:.3f}s"/>'
         )
 
-    quip_svg, y = [], 200
+    quip_svg, y = [], 212
     for i, lines in enumerate(quips(s)):
         for line in lines:
             quip_svg.append(
@@ -190,13 +190,13 @@ def render(login: str, s: dict) -> str:
     </linearGradient>
   </defs>
   <rect width="{W}" height="{H}" rx="20" fill="#0d1117"/>
-  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="#30363d" stroke-width="2"/>
 
   <text x="40" y="52" class="label">LAST 365 DAYS · WRAPPED</text>
   <text x="{W - 40}" y="52" text-anchor="end" class="handle">@{esc(login)}</text>
 
   <text x="36" y="140" class="big fade" fill="url(#accent)">{s['total']:,}</text>
-  <text x="40" y="168" class="unit fade" style="animation-delay:.1s">contributions</text>
+  <text x="40" y="180" class="unit fade" style="animation-delay:.1s">contributions</text>
   {quip_svg}
 
   {''.join(tile_svg)}
@@ -846,15 +846,8 @@ def render_grass(login: str, s: dict) -> str:
     @keyframes z {{ 0%, {nap_start} {{ opacity: 0; transform: translate(0, 0); }}
       {pct(nap_at + 0.5)} {{ opacity: 1; }} 100% {{ opacity: 0; transform: translate(10px, -14px); }} }}
   </style>
-  <defs>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#ff6b6b"/>
-      <stop offset="50%" stop-color="#feca57"/>
-      <stop offset="100%" stop-color="#48dbfb"/>
-    </linearGradient>
-  </defs>
   <rect width="{W}" height="{H}" rx="20" fill="#0d1117"/>
-  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
+  <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="#30363d" stroke-width="2"/>
   <text x="30" y="36" class="label">🐾 HARU &amp; TORI ON PATROL</text>
   {"".join(months)}
   {"".join(cells)}
