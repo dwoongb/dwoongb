@@ -76,6 +76,7 @@ def summarize(cc: dict) -> dict:
         "days": len(days),
         "longest": longest,
         "current": current,
+        "streak_start": date.fromisoformat(days[len(trailing) - current]["date"]) if current else None,
         "busiest_date": date.fromisoformat(busiest["date"]),
         "busiest_count": busiest["contributionCount"],
         "fav_weekday": WEEKDAYS[by_weekday.most_common(1)[0][0]],
@@ -89,11 +90,11 @@ def quips(s: dict) -> list[list[str]]:
     """Each quip is a list of lines, wrapped to fit the left column."""
     out = []
     if s["private_pct"] >= 90:
-        out.append([f"{s['private_pct']:.1f}% of it lives in private repos.", "Cats don't share. 🐾"])
+        out.append([f"{s['private_pct']:.1f}% of it lives in private repos.", "Cats like their boxes closed. 🐾"])
     elif s["private_pct"] >= 50:
-        out.append([f"{s['private_pct']:.0f}% of it lives in private repos.", "Cats don't share. 🐾"])
+        out.append([f"{s['private_pct']:.0f}% of it lives in private repos.", "Cats like their boxes closed. 🐾"])
     if s["current"] >= 7 and s["current"] == s["longest"]:
-        out.append(["Currently on my longest streak ever.", "Send treats 🐟"])
+        out.append([f"Longest streak ever, no naps since {s['streak_start']:%b %-d}.", "Send treats 🐟"])
     elif s["total"] and s["weekend"] / s["total"] >= 0.1:
         out.append([f"Weekends? {s['weekend']:,} contributions.", "Cats don't know what day it is."])
     else:
@@ -421,19 +422,69 @@ def groom_frame(k):
     return outline(g)
 
 
-def to_svg_rects(g, px):
+def crouch_frame(k):
+    """Hunting crouch: belly low, head forward, butt wiggling (k toggles)."""
+    g = blank()
+    lift = [0.0, -0.8][k]
+    line(g, [(6.0, 12.4 + lift), (2.6, 13.6), (1.0, 12.6 + k)], 1.1, "b")  # low tail, tip twitching
+    put(g, 3, 11 + int(lift), "B")
+    for a, b in [((19.0, 14.0), (23.6, 16.2)), ((17.6, 14.0), (21.4, 16.4)), ((8.4, 13.4 + lift), (6.4, 16.4)), ((9.6, 13.4 + lift), (9.0, 16.4))]:
+        line(g, [a, b], 1.05, "c")
+        put(g, int(b[0]), int(b[1]), "b")
+    line(g, [(8.6, 11.4 + lift), (14.0, 12.4), (19.0, 13.0)], 3.0, "c")  # flattened body
+    line(g, [(8.6, 10.2 + lift), (14.0, 11.0), (18.0, 11.6)], 1.0, "s", only={"c"})
+    head(g, 20.6, 10.4)
+    return outline(g)
+
+
+TORI_PAL = {
+    "o": "#2a2230",
+    "c": "#b08e6b",  # tabby base
+    "s": "#98785a",
+    "M": "#cfb795",  # lighter muzzle and eye band
+    "b": "#5c4434",
+    "B": "#2f2219",
+    "p": "#eba7a2",
+    "e": "#7fd36b",  # green eye
+    "w": "#ffffff",
+    "k": "#4a3628",  # mackerel stripe
+}
+
+
+def tabby(g):
+    """Mackerel stripes: short dark bars hanging from the spine, every third column of the body."""
+    out = [row[:] for row in g]
+    for x in range(1, 18, 3):
+        col = [y for y in range(SPRITE_H) if g[y][x] in "cs"]
+        if not col:
+            continue
+        for y in range(col[0], min(col[0] + 3, col[-1])):
+            if g[y][x] in "cs":
+                out[y][x] = "k"
+    return out
+
+
+BUG_PAL = {"o": "#1b1420", "g": "#5fbf4a", "G": "#d9c24a", "h": "#2a3a24"}
+BUG_FRAMES = [
+    [".....o.o", "..ooooo.", ".oggGgho", "oggGgghh", ".oggGgho", "..ooooo.", "..o.o.o."],
+    [".....o.o", "..ooooo.", ".oggGgho", "oggGgghh", ".oggGgho", "..ooooo.", ".o.o.o.."],
+]
+
+
+def to_svg_rects(g, px, pal=None):
+    pal = pal or SPRITE_PAL
     out = []
     for y, row in enumerate(g):
         x = 0
-        while x < SPRITE_W:
+        while x < len(row):
             ch = row[x]
             if ch == ".":
                 x += 1
                 continue
             run = 1
-            while x + run < SPRITE_W and row[x + run] == ch:
+            while x + run < len(row) and row[x + run] == ch:
                 run += 1
-            out.append(f'<rect x="{x * px}" y="{y * px}" width="{run * px}" height="{px}" fill="{SPRITE_PAL[ch]}"/>')
+            out.append(f'<rect x="{x * px}" y="{y * px}" width="{run * px}" height="{px}" fill="{pal[ch]}"/>')
             x += run
     return "".join(out)
 
@@ -533,6 +584,80 @@ def plan_patrol(weeks: list, rng: random.Random) -> dict:
     return {"keys": keys, "states": states, "faces": faces, "visits": visits, "days": days, "T": t, "nap_at": nap_at}
 
 
+def lattice_path(a, b, rng):
+    """Cell-by-cell route from a to b, mixing horizontal and vertical runs so it doesn't look like an L."""
+    path, cur = [a], a
+    while cur != b:
+        dx, dy = b[0] - cur[0], b[1] - cur[1]
+        horiz = dx and (not dy or rng.random() < abs(dx) / (abs(dx) + abs(dy) * 1.5))
+        for _ in range(rng.randint(1, 3)):
+            if horiz and cur[0] != b[0]:
+                cur = (cur[0] + (1 if dx > 0 else -1), cur[1])
+            elif not horiz and cur[1] != b[1]:
+                cur = (cur[0], cur[1] + (1 if dy > 0 else -1))
+            else:
+                break
+            path.append(cur)
+    return path
+
+
+def plan_hunt(weeks: list, rng: random.Random) -> dict:
+    """Tori stalks a bug: it runs, stops, Tori crouches and pounces. The bug escapes twice
+    and gets eaten on the third pounce, back where the loop started, so the loop is seamless."""
+    cols = len(weeks)
+    home = (rng.randint(0, cols - 1) if cols < 10 else rng.randint(4, cols - 5), rng.randint(1, 5))
+    stops = [(max(0, min(cols - 1, home[0] + rng.choice([-4, 4]))), rng.randint(0, 6))]
+    for _ in range(2):
+        prev = stops[-1]
+        for _ in range(200):
+            c = (rng.randint(0, cols - 1), rng.randint(0, 6))
+            if 6 <= abs(c[0] - prev[0]) <= 14:
+                break  # short calendars may have no cell in range; the last pick is used
+        stops.append(c)
+    stops.append(home)
+
+    dt, leap, fade = 0.09, 0.32, 0.4
+    bug, tori, crouch, leaps = [(0.0, stops[0])], [(0.0, home)], [], []
+    t_bug, tori_at, t_tori = fade, home, 1.2  # Tori notices the bug a beat after it appears
+    faces = [(0.0, 1 if stops[0][0] >= home[0] else -1)]
+    caught = 0.0
+    bug.append((fade, stops[0]))
+    tori.append((t_tori, home))
+    for k in range(1, len(stops)):
+        route = lattice_path(stops[k - 1], stops[k], rng)
+        if len(route) < 4:  # keep enough room for Tori to stop short of the bug
+            route = lattice_path(stops[k - 1], (stops[k][0], (stops[k][1] + 3) % 7), rng)
+            stops[k] = route[-1]
+        for i, c in enumerate(route[1:], 1):
+            bug.append((t_bug + i * dt, c))
+        bug_arrive = t_bug + (len(route) - 1) * dt
+
+        chase = (lattice_path(tori_at, stops[k - 1], rng) if tori_at != stops[k - 1] else [tori_at]) + route[1:-2]
+        last_x = chase[0][0]
+        for i, c in enumerate(chase[1:], 1):
+            t = t_tori + i * dt
+            if c[0] != last_x:
+                faces.append((t - dt, 1 if c[0] > last_x else -1))
+                last_x = c[0]
+            tori.append((t, c))
+        tori_arrive = t_tori + (len(chase) - 1) * dt
+        ready = max(bug_arrive + 0.9, tori_arrive + 0.9)
+        target = stops[k]
+        if target[0] != last_x:
+            faces.append((tori_arrive, 1 if target[0] > last_x else -1))
+        crouch.append((tori_arrive, ready))
+        tori.append((ready, chase[-1]))
+        tori.append((ready + leap, target))
+        leaps.append(ready)
+        bug.append((ready, target))
+        t_bug, tori_at, t_tori = ready, target, ready + leap
+        caught = ready + leap
+    T = caught + 2.2  # licks its paw after the meal
+    tori.append((T, home))
+    return {"bug": bug, "tori": tori, "crouch": crouch, "leaps": leaps, "faces": faces,
+            "caught": caught, "T": T, "leap": leap, "fade": fade, "start": 1.2}
+
+
 def render_grass(login: str, s: dict) -> str:
     weeks = s["weeks"]
     cell, step, px = 11, 14, 2
@@ -620,13 +745,59 @@ def render_grass(login: str, s: dict) -> str:
     legend.append(f'<text x="{legend_x + 5 * step + 2}" y="{H - 22}" class="axis">More</text>')
 
     zoom_end, nap_start = pct(zoom_at + zoom_s), pct(nap_at)
+
+    # Tori runs on its own clock, so its keyframes use their own percentages.
+    hunt = plan_hunt(weeks, random.Random("tori" + max(d["date"] for w in weeks for d in w["contributionDays"])))
+    T2 = hunt["T"]
+
+    def pct2(x: float) -> str:
+        return f"{x / T2 * 100:.3f}%"
+
+    bug_w, bug_h = len(BUG_FRAMES[0][0]) * px, len(BUG_FRAMES[0]) * px
+
+    def bug_pos(c):
+        return x0 + c[0] * step + cell / 2 - bug_w / 2, y0 + c[1] * step + cell / 2 - bug_h / 2
+
+    tori_walk = " ".join(f"{pct2(t)} {{ transform: translate({pos(c)[0]:.1f}px, {pos(c)[1]:.1f}px); }}" for t, c in hunt["tori"])
+    bug_walk = " ".join(f"{pct2(t)} {{ transform: translate({bug_pos(c)[0]:.1f}px, {bug_pos(c)[1]:.1f}px); }}" for t, c in hunt["bug"])
+    bug_walk += f" 100% {{ transform: translate({bug_pos(hunt['bug'][-1][1])[0]:.1f}px, {bug_pos(hunt['bug'][-1][1])[1]:.1f}px); }}"
+    tori_face = " ".join(f"{pct2(t)} {{ transform: {'translate(0px, 0) scale(1, 1)' if f > 0 else flip}; }}" for t, f in hunt["faces"])
+    tori_hop = ["0% { transform: translateY(0); }"]
+    for a in hunt["leaps"]:
+        tori_hop.append(f"{pct2(a)} {{ transform: translateY(0); }} {pct2(a + hunt['leap'] / 2)} {{ transform: translateY(-12px); }} "
+                        f"{pct2(a + hunt['leap'])} {{ transform: translateY(0); }}")
+    tori_hop.append("100% { transform: translateY(0); }")
+
+    def toggle2(spans) -> str:
+        return " ".join(["0% { opacity: 0; }"] + [f"{pct2(a)} {{ opacity: 1; }} {pct2(b)} {{ opacity: 0; }}" for a, b in spans])
+
+    first_run = hunt["start"]
+    runs, last = [], first_run
+    for (a, b), lp in zip(hunt["crouch"], hunt["leaps"]):
+        runs.append((last, a))
+        last = lp + hunt["leap"]
+    sit_spans = [(0, first_run), (hunt["caught"], T2)]
+    leap_spans = [(lp, lp + hunt["leap"]) for lp in hunt["leaps"]]
+    tori_run = [tabby(run_frame(k)) for k in range(4)]
+    tori_frames = "".join(
+        f'<g class="fr" style="animation-delay:{k * 0.09 - 0.36:.2f}s">{to_svg_rects(f, px, TORI_PAL)}</g>' for k, f in enumerate(tori_run)
+    )
+    tori_crouch = "".join(
+        f'<g class="fc" style="animation-delay:{k * 0.25 - 0.5:.2f}s">{to_svg_rects(tabby(crouch_frame(k)), px, TORI_PAL)}</g>' for k in range(2)
+    )
+    tori_groom = "".join(
+        f'<g class="fg" style="animation-delay:{k * 0.35 - 0.7:.2f}s">{to_svg_rects(tabby(groom_frame(k)), px, TORI_PAL)}</g>' for k in range(2)
+    )
+    bug_frames = "".join(
+        f'<g class="fb" style="animation-delay:{k * 0.08 - 0.16:.2f}s">{to_svg_rects(f, px, BUG_PAL)}</g>' for k, f in enumerate(BUG_FRAMES)
+    )
     run_rects = [to_svg_rects(run_frame(k), px) for k in range(4)]
     run_frames = "".join(f'<g class="fr" style="animation-delay:{k * 0.09 - 0.36:.2f}s">{r}</g>' for k, r in enumerate(run_rects))
     walk_frames = "".join(f'<g class="fw" style="animation-delay:{k * 0.16 - 0.64:.2f}s">{r}</g>' for k, r in enumerate(run_rects))
     groom_frames = "".join(
         f'<g class="fg" style="animation-delay:{k * 0.35 - 0.7:.2f}s">{to_svg_rects(groom_frame(k), px)}</g>' for k in range(2)
     )
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="A pixel cat patrolling {s['total']:,} contributions">
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="Haru, a pixel cat, patrolling {s['total']:,} contributions while Tori hunts a bug">
   <style>
     text {{ font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
     .label {{ fill: #8b949e; font-size: 13px; font-weight: 600; letter-spacing: 2px; }}
@@ -654,6 +825,23 @@ def render_grass(login: str, s: dict) -> str:
     @keyframes s-nap {{ {toggle({"nap"})} }}
     @keyframes fr {{ 0% {{ opacity: 1; }} 25% {{ opacity: 0; }} }}
     @keyframes fg {{ 0% {{ opacity: 1; }} 50% {{ opacity: 0; }} }}
+    .t-walk {{ animation: t-walk {T2:.2f}s linear infinite; }}
+    .t-hop {{ animation: t-hop {T2:.2f}s ease-in-out infinite; }}
+    .t-face {{ animation: t-face {T2:.2f}s steps(1) infinite; }}
+    .t-st {{ opacity: 0; animation-duration: {T2:.2f}s; animation-timing-function: steps(1); animation-iteration-count: infinite; }}
+    .b-walk {{ animation: b-walk {T2:.2f}s linear infinite; }}
+    .b-vis {{ animation: b-vis {T2:.2f}s linear infinite; }}
+    .fc {{ opacity: 0; animation: fg .5s steps(1) infinite; }}
+    .fb {{ opacity: 0; animation: fg .16s steps(1) infinite; }}
+    @keyframes t-walk {{ {tori_walk} }}
+    @keyframes t-hop {{ {" ".join(tori_hop)} }}
+    @keyframes t-face {{ {tori_face} }}
+    @keyframes t-run {{ {toggle2(runs)} }}
+    @keyframes t-crouch {{ {toggle2(hunt["crouch"])} }}
+    @keyframes t-leap {{ {toggle2(leap_spans)} }}
+    @keyframes t-sit {{ {toggle2(sit_spans)} }}
+    @keyframes b-walk {{ {bug_walk} }}
+    @keyframes b-vis {{ 0% {{ opacity: 0; }} {pct2(hunt["fade"])} {{ opacity: 1; }} {pct2(hunt["caught"] - 0.01)} {{ opacity: 1; }} {pct2(hunt["caught"])}, 100% {{ opacity: 0; }} }}
     @keyframes bang {{ 0% {{ opacity: 0; }} {pct(zoom_at)} {{ opacity: 1; }} {zoom_end} {{ opacity: 0; }} }}
     @keyframes z {{ 0%, {nap_start} {{ opacity: 0; transform: translate(0, 0); }}
       {pct(nap_at + 0.5)} {{ opacity: 1; }} 100% {{ opacity: 0; transform: translate(10px, -14px); }} }}
@@ -667,11 +855,22 @@ def render_grass(login: str, s: dict) -> str:
   </defs>
   <rect width="{W}" height="{H}" rx="20" fill="#0d1117"/>
   <rect x="1" y="1" width="{W - 2}" height="{H - 2}" rx="19" fill="none" stroke="url(#accent)" stroke-opacity=".6" stroke-width="2"/>
-  <text x="30" y="36" class="label">🐾 CONTRIBUTION PATROL</text>
+  <text x="30" y="36" class="label">🐾 HARU &amp; TORI ON PATROL</text>
   {"".join(months)}
   {"".join(cells)}
-  <text x="30" y="{H - 22}" class="axis">Grass knocked over by a cat. It grows back.</text>
+  <text x="30" y="{H - 22}" class="axis">Haru knocks the grass over. It grows back.</text>
   {"".join(legend)}
+  <g class="b-walk" shape-rendering="crispEdges"><g class="b-vis">{bug_frames}</g></g>
+  <g class="t-walk" shape-rendering="crispEdges">
+    <g class="t-hop">
+      <g class="t-face">
+        <g class="t-st" style="animation-name:t-run">{tori_frames}</g>
+        <g class="t-st" style="animation-name:t-crouch">{tori_crouch}</g>
+        <g class="t-st" style="animation-name:t-leap">{to_svg_rects(tabby(run_frame(0)), px, TORI_PAL)}</g>
+        <g class="t-st" style="animation-name:t-sit">{tori_groom}</g>
+      </g>
+    </g>
+  </g>
   <g class="walk" shape-rendering="crispEdges">
     <g class="hop">
       <text x="{sprite_w / 2 - 2}" y="2" class="bang">!</text>
